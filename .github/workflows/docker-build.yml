@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - "**"
+      # Renovate branches get pr-* images and review apps from the
+      # pull_request trigger. Building dev-* tags for them would deploy every
+      # Renovate branch to dev, which tracks the newest dev-* tag (w_homelab#1906).
+      - "!renovate/**"
     paths-ignore:
       - "**.md"
       - "docs/**"
