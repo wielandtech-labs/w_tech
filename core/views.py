@@ -33,6 +33,11 @@ def privacy(request):
     return render(request, 'core/privacy.html')
 
 
+def terms(request):
+    """Terms of service for the Journal health sync OAuth app. Unlinked, like the privacy policy."""
+    return render(request, 'core/terms.html')
+
+
 def contact(request):
     """Contact page view with form handling and email sending."""
     from .forms import ContactForm
