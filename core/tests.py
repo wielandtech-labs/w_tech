@@ -53,6 +53,21 @@ class PrivacyPageTests(TestCase):
         self.assertNotIn('core:privacy', StaticViewSitemap().items())
 
 
+class HealthSyncPageTests(TestCase):
+    def test_lives_under_its_own_path_and_links_both_policies(self):
+        self.assertEqual(reverse('core:privacy'), '/health-sync/privacy/')
+        self.assertEqual(reverse('core:terms'), '/health-sync/terms/')
+        response = self.client.get(reverse('core:health_sync'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'href="/health-sync/privacy/"')
+        self.assertContains(response, 'href="/health-sync/terms/"')
+
+    def test_site_root_has_no_policy_pages(self):
+        self.assertEqual(self.client.get('/privacy/').status_code, 404)
+        self.assertEqual(self.client.get('/terms/').status_code, 404)
+        self.assertNotIn('core:health_sync', StaticViewSitemap().items())
+
+
 class TermsPageTests(TestCase):
     def test_renders_terms_and_links_privacy(self):
         response = self.client.get(reverse('core:terms'))
