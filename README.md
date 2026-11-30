@@ -13,7 +13,7 @@ A modern Django-based personal portfolio and blog platform.
 
 ## 🛠️ Tech Stack
 
-- **Backend**: Django 5.1
+- **Backend**: Django 5.2 (LTS)
 - **Database**: PostgreSQL 
 - **Cache**: Redis
 - **Frontend**: HTML5, CSS3, JavaScript
