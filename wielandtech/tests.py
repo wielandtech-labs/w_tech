@@ -1,13 +1,17 @@
 """
 Tests for custom middleware and security settings.
 """
+import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.conf import settings
+from django.core.management import call_command
 from django.http import HttpResponse
-from django.test import Client, RequestFactory, SimpleTestCase, TestCase
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from wielandtech.middleware import (
@@ -15,6 +19,26 @@ from wielandtech.middleware import (
     SecurityHeadersMiddleware,
     WwwRedirectMiddleware,
 )
+
+
+class StaticFilesStorageTests(SimpleTestCase):
+    def test_collectstatic_writes_manifest_for_hashed_asset(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir()
+            (source / "theme.css").write_text("body { color: black; }", encoding="utf-8")
+            output = Path(tmp) / "collected"
+            with override_settings(
+                STATIC_ROOT=output,
+                STATICFILES_DIRS=[source],
+                STATICFILES_FINDERS=["django.contrib.staticfiles.finders.FileSystemFinder"],
+            ):
+                call_command("collectstatic", interactive=False, verbosity=0)
+
+            manifest = json.loads((output / "staticfiles.json").read_text(encoding="utf-8"))
+            hashed_name = manifest["paths"]["theme.css"]
+            self.assertNotEqual(hashed_name, "theme.css")
+            self.assertTrue((output / hashed_name).is_file())
 
 
 class InternalAdminCookieMiddlewareTests(SimpleTestCase):
