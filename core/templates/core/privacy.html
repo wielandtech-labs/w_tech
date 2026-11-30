@@ -1,0 +1,43 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Privacy Policy | Journal health sync{% endblock %}
+{% block meta_description %}Privacy policy for Journal health sync, a personal tool that reads its owner's Google Health data.{% endblock %}
+{% block og_title %}Privacy Policy | Journal health sync{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/contact.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="contact-container">
+    <div class="contact-header">
+        <h1>Privacy Policy</h1>
+        <p>Journal health sync. Last updated November 30, 2026.</p>
+    </div>
+
+    <div class="contact-form-container">
+        <h2>What this app is</h2>
+        <p>Journal health sync is a personal tool built and used by Raphael Wieland. It has one user, its owner. It is not offered to the public.</p>
+
+        <h2>What it reads</h2>
+        <p>With the owner's consent, the app reads the owner's own Google Health data through the Google Health API: activity and fitness data (such as steps and workouts) and sleep data. Access is read-only. The app never writes to or changes data in Google Health.</p>
+
+        <h2>How the data is used</h2>
+        <p>The data is copied into the owner's private journal, stored on computers the owner controls, so that he can see his own sleep and activity next to his notes. It is used for nothing else.</p>
+
+        <h2>Sharing</h2>
+        <p>The data is not sold, not shared with or transferred to anyone, not used for advertising, and not used to develop or train AI or machine-learning models.</p>
+
+        <h2>Storage and deletion</h2>
+        <p>The data stays in the owner's private files until he deletes it. Access can be revoked at any time in the Google Account settings under third-party connections, which stops all further reads.</p>
+
+        <h2>Google API Services User Data Policy</h2>
+        <p>The app's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this policy can be sent through the <a href="{% url 'core:contact' %}">contact page</a>.</p>
+    </div>
+</div>
+{% endblock %}

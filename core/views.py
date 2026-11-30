@@ -28,6 +28,11 @@ def social(request):
     return render(request, 'core/social.html')
 
 
+def privacy(request):
+    """Privacy policy for the Journal health sync OAuth app. Deliberately not linked or in the sitemap."""
+    return render(request, 'core/privacy.html')
+
+
 def contact(request):
     """Contact page view with form handling and email sending."""
     from .forms import ContactForm

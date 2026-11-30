@@ -40,6 +40,19 @@ class SocialPageTests(TestCase):
         self.assertContains(response, f'<a href="{reverse("core:contact")}">Contact</a>')
 
 
+class PrivacyPageTests(TestCase):
+    def test_renders_policy(self):
+        response = self.client.get(reverse('core:privacy'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Journal health sync')
+        self.assertContains(response, 'Limited Use')
+
+    def test_not_linked_or_listed(self):
+        url = reverse('core:privacy')
+        self.assertNotContains(self.client.get(reverse('core:core_home')), f'href="{url}"')
+        self.assertNotIn('core:privacy', StaticViewSitemap().items())
+
+
 class SiteDomainTests(TestCase):
     def test_site_points_at_personal_domain(self):
         # Sitemap and password-reset links are built from this domain.
