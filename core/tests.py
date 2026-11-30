@@ -53,6 +53,19 @@ class PrivacyPageTests(TestCase):
         self.assertNotIn('core:privacy', StaticViewSitemap().items())
 
 
+class TermsPageTests(TestCase):
+    def test_renders_terms_and_links_privacy(self):
+        response = self.client.get(reverse('core:terms'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Terms of Service')
+        self.assertContains(response, f'href="{reverse("core:privacy")}"')
+
+    def test_not_linked_or_listed(self):
+        url = reverse('core:terms')
+        self.assertNotContains(self.client.get(reverse('core:core_home')), f'href="{url}"')
+        self.assertNotIn('core:terms', StaticViewSitemap().items())
+
+
 class SiteDomainTests(TestCase):
     def test_site_points_at_personal_domain(self):
         # Sitemap and password-reset links are built from this domain.

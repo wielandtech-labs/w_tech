@@ -1,0 +1,40 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Terms of Service | Journal health sync{% endblock %}
+{% block meta_description %}Terms of service for Journal health sync, a personal tool that reads its owner's Google Health data.{% endblock %}
+{% block og_title %}Terms of Service | Journal health sync{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/contact.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="contact-container">
+    <div class="contact-header">
+        <h1>Terms of Service</h1>
+        <p>Journal health sync. Last updated November 30, 2026.</p>
+    </div>
+
+    <div class="contact-form-container">
+        <h2>The service</h2>
+        <p>Journal health sync is a personal tool built and used by Raphael Wieland to copy his own Google Health data into his private journal. It is not a public service and is not offered to anyone else.</p>
+
+        <h2>Who may use it</h2>
+        <p>Only its owner. No accounts are available, and nobody else is authorized to connect a Google Account to it.</p>
+
+        <h2>No warranty</h2>
+        <p>The tool is provided as is, without warranties of any kind. It is not medical software, and nothing it records is medical advice.</p>
+
+        <h2>Data</h2>
+        <p>How the tool handles data is described in the <a href="{% url 'core:privacy' %}">privacy policy</a>.</p>
+
+        <h2>Changes</h2>
+        <p>These terms may change. The date at the top shows when they were last updated.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about these terms can be sent through the <a href="{% url 'core:contact' %}">contact page</a>.</p>
+    </div>
+</div>
+{% endblock %}
