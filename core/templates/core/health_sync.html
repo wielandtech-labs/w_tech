@@ -1,0 +1,26 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Journal health sync{% endblock %}
+{% block meta_description %}Journal health sync is a personal tool that copies its owner's Google Health data into his private journal.{% endblock %}
+{% block og_title %}Journal health sync{% endblock %}
+{% block robots %}noindex, follow{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/contact.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="contact-container">
+    <div class="contact-header">
+        <h1>Journal health sync</h1>
+        <p>A personal tool, not a public service.</p>
+    </div>
+
+    <div class="contact-form-container">
+        <p>Journal health sync is a small tool built and used by Raphael Wieland. It reads his own sleep and activity data from Google Health, read-only, and copies it into his private journal so he can see it next to his notes.</p>
+        <p>It has one user, its owner. Nobody else can sign in to it.</p>
+        <p><a href="{% url 'core:privacy' %}">Privacy policy</a> · <a href="{% url 'core:terms' %}">Terms of service</a></p>
+    </div>
+</div>
+{% endblock %}

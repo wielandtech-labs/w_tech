@@ -28,6 +28,11 @@ def social(request):
     return render(request, 'core/social.html')
 
 
+def health_sync(request):
+    """Home page of the Journal health sync OAuth app. Deliberately not linked or in the sitemap."""
+    return render(request, 'core/health_sync.html')
+
+
 def privacy(request):
     """Privacy policy for the Journal health sync OAuth app. Deliberately not linked or in the sitemap."""
     return render(request, 'core/privacy.html')
