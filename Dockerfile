@@ -58,6 +58,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # Copy the venv from the builder stage (no build toolchain in the final image)
 COPY --from=builder /opt/venv /opt/venv
 
+# pip is only needed to build. Its bundled urllib3, msgpack and setuptools
+# (pip/_vendor/vendor.txt) carry High CVEs, so drop it from the venv and from
+# the base interpreter; nothing installs packages at runtime.
+RUN /opt/venv/bin/python -m pip uninstall -y -q pip \
+    && /usr/local/bin/python -m pip uninstall -y -q --root-user-action=ignore pip
+
 WORKDIR /wielandtech
 COPY . .
 
