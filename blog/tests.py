@@ -208,3 +208,166 @@ class BlogSeoTests(TestCase):
         self.assertEqual(reading_time('word ' * 200), 1)
         self.assertEqual(reading_time('word ' * 201), 2)
         self.assertEqual(reading_time('word ' * 800), 4)
+
+
+class SyncPostsTests(TestCase):
+    """blog/posts/*.md -> Post rows (the sync_posts command)."""
+
+    POST = (
+        '---\n'
+        'title: {title}\n'
+        'slug: file-post\n'
+        'publish: 2026-12-02T12:00:00-08:00\n'
+        'tags: Homelab, Security\n'
+        '---\n'
+        'Hello **world**.\n'
+    )
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, name, text):
+        (self.dir / name).write_text(text, encoding='utf-8')
+
+    def sync(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out, err = StringIO(), StringIO()
+        call_command('sync_posts', dir=self.dir, stdout=out, stderr=err)
+        return out.getvalue(), err.getvalue()
+
+    def test_repo_post_files_are_valid(self):
+        # The build gate: a malformed post fails the tests, not the pod start.
+        from blog.post_files import parse, post_files
+        posts = [parse(p) for p in post_files()]
+        self.assertTrue(posts)
+        slugs = [p.slug for p in posts]
+        self.assertEqual(len(slugs), len(set(slugs)), 'duplicate slugs')
+
+    def test_creates_then_leaves_unchanged_post_alone(self):
+        from actions.models import Action
+        self.write('2026-12-02-file-post.md', self.POST.format(title='First'))
+        out, err = self.sync()
+        self.assertIn('1 created', out)
+        self.assertEqual(err, '')
+        post = Post.objects.get(source='2026-12-02-file-post.md')
+        self.assertEqual(post.title, 'First')
+        self.assertEqual(post.status, Post.Status.PUBLISHED)
+        self.assertEqual(post.author.username, 'wielandtech')
+        self.assertFalse(post.author.has_usable_password())
+        self.assertEqual(sorted(post.tags.names()), ['Homelab', 'Security'])
+        self.assertEqual(post.publish.isoformat(), '2026-12-02T20:00:00+00:00')
+        actions = Action.objects.count()
+
+        out, _ = self.sync()
+        self.assertIn('1 unchanged', out)
+        self.assertEqual(Action.objects.count(), actions)
+
+    def test_updates_changed_file(self):
+        self.write('p.md', self.POST.format(title='First'))
+        self.sync()
+        self.write('p.md', self.POST.format(title='Second').replace('Homelab, ', ''))
+        out, _ = self.sync()
+        self.assertIn('1 updated', out)
+        post = Post.objects.get(source='p.md')
+        self.assertEqual(post.title, 'Second')
+        self.assertEqual(list(post.tags.names()), ['Security'])
+        self.assertEqual(Post.objects.count(), 1)
+
+    def test_deleted_file_unpublishes(self):
+        self.write('p.md', self.POST.format(title='First'))
+        self.sync()
+        (self.dir / 'p.md').unlink()
+        out, _ = self.sync()
+        self.assertIn('1 unpublished', out)
+        self.assertEqual(Post.objects.get(source='p.md').status, Post.Status.DRAFT)
+
+    def test_bad_file_is_skipped_and_its_post_kept(self):
+        self.write('p.md', self.POST.format(title='First'))
+        self.sync()
+        self.write('p.md', 'no front matter\n')
+        out, err = self.sync()
+        self.assertIn('1 skipped', out)
+        self.assertIn('skipped p.md', err)
+        self.assertIn('0 unpublished', out)
+        self.assertEqual(Post.objects.get(source='p.md').status, Post.Status.PUBLISHED)
+
+    def test_admin_post_with_other_publish_time_is_not_taken_over(self):
+        user = User.objects.create_user(username='admin-author', password='x')
+        Post.objects.create(title='Admin', slug='file-post', author=user, body='mine')
+        self.write('p.md', self.POST.format(title='First'))
+        out, err = self.sync()
+        self.assertIn('1 skipped', out)
+        self.assertIn('written in the admin', err)
+        self.assertEqual(Post.objects.get(slug='file-post').body, 'mine')
+
+    def test_admin_post_with_same_publish_time_is_adopted(self):
+        import datetime
+        from actions.models import Action
+        user = User.objects.create_user(username='wielandtech', password='x')
+        publish = datetime.datetime(2026, 12, 2, 20, 0, tzinfo=datetime.timezone.utc)
+        post = Post.objects.create(title='Old title', slug='file-post', author=user,
+                                   body='Hello **world**.\r\n', publish=publish)
+        post.users_like.add(user)
+        Comment.objects.create(post=post, user=user, name='A', email='a@example.com', body='hi')
+        actions = Action.objects.count()
+
+        self.write('p.md', self.POST.format(title='First'))
+        out, err = self.sync()
+        self.assertIn('1 adopted', out)
+        self.assertEqual(err, '')
+        post.refresh_from_db()
+        self.assertEqual((post.source, post.title, post.body), ('p.md', 'First', 'Hello **world**.\n'))
+        self.assertEqual(post.total_likes, 1)
+        self.assertEqual(post.comments.count(), 1)
+        self.assertEqual(Post.objects.count(), 1)
+        self.assertEqual(Action.objects.count(), actions)  # no new "blogged"
+        out, _ = self.sync()
+        self.assertIn('1 unchanged', out)
+
+    def test_edit_logs_no_activity(self):
+        from actions.models import Action
+        self.write('p.md', self.POST.format(title='First'))
+        self.sync()
+        actions = Action.objects.count()
+        self.write('p.md', self.POST.format(title='Second'))
+        self.sync()
+        self.assertEqual(Action.objects.count(), actions)
+
+    def test_parse_keeps_quotes_and_indent(self):
+        from blog.post_files import parse
+        text = self.POST.format(title="Writing 'Hello'").replace(
+            'Hello **world**.', '    $ indented code\n\nText.')
+        self.write('p.md', text)
+        pf = parse(self.dir / 'p.md')
+        self.assertEqual(pf.title, "Writing 'Hello'")
+        self.assertTrue(pf.body.startswith('    $ indented code'))
+        self.write('p.md', self.POST.format(title='"Quoted"'))
+        self.assertEqual(parse(self.dir / 'p.md').title, 'Quoted')
+
+    def test_unreadable_file_does_not_fail_the_command(self):
+        self.write('good.md', self.POST.format(title='Good'))
+        (self.dir / 'bad.md').write_bytes(b'---\ntitle: caf\xe9\n')
+        out, err = self.sync()
+        self.assertIn('1 created', out)
+        self.assertIn('skipped bad.md', err)
+
+    def test_parse_rejects_bad_front_matter(self):
+        from blog.post_files import PostFileError, parse
+        cases = {
+            'missing title': self.POST.format(title=''),
+            'unknown key': self.POST.format(title='x').replace('tags:', 'author: me\ntagz:'),
+            'bad status': self.POST.format(title='x').replace('---\nHello', 'status: live\n---\nHello'),
+            'bad date': self.POST.format(title='x').replace('2026-12-02T12', 'Dec 2 12'),
+            'bad slug': self.POST.format(title='x').replace('file-post', 'File Post'),
+            'no closing': self.POST.format(title='x').replace('---\nHello', 'Hello'),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.write('p.md', text)
+                with self.assertRaises(PostFileError):
+                    parse(self.dir / 'p.md')
