@@ -296,7 +296,7 @@ class SyncPostsTests(TestCase):
         self.assertIn('0 unpublished', out)
         self.assertEqual(Post.objects.get(source='p.md').status, Post.Status.PUBLISHED)
 
-    def test_admin_post_is_never_taken_over(self):
+    def test_admin_post_with_other_publish_time_is_not_taken_over(self):
         user = User.objects.create_user(username='admin-author', password='x')
         Post.objects.create(title='Admin', slug='file-post', author=user, body='mine')
         self.write('p.md', self.POST.format(title='First'))
@@ -304,6 +304,39 @@ class SyncPostsTests(TestCase):
         self.assertIn('1 skipped', out)
         self.assertIn('written in the admin', err)
         self.assertEqual(Post.objects.get(slug='file-post').body, 'mine')
+
+    def test_admin_post_with_same_publish_time_is_adopted(self):
+        import datetime
+        from actions.models import Action
+        user = User.objects.create_user(username='wielandtech', password='x')
+        publish = datetime.datetime(2026, 12, 2, 20, 0, tzinfo=datetime.timezone.utc)
+        post = Post.objects.create(title='Old title', slug='file-post', author=user,
+                                   body='Hello **world**.\r\n', publish=publish)
+        post.users_like.add(user)
+        Comment.objects.create(post=post, user=user, name='A', email='a@example.com', body='hi')
+        actions = Action.objects.count()
+
+        self.write('p.md', self.POST.format(title='First'))
+        out, err = self.sync()
+        self.assertIn('1 adopted', out)
+        self.assertEqual(err, '')
+        post.refresh_from_db()
+        self.assertEqual((post.source, post.title, post.body), ('p.md', 'First', 'Hello **world**.\n'))
+        self.assertEqual(post.total_likes, 1)
+        self.assertEqual(post.comments.count(), 1)
+        self.assertEqual(Post.objects.count(), 1)
+        self.assertEqual(Action.objects.count(), actions)  # no new "blogged"
+        out, _ = self.sync()
+        self.assertIn('1 unchanged', out)
+
+    def test_edit_logs_no_activity(self):
+        from actions.models import Action
+        self.write('p.md', self.POST.format(title='First'))
+        self.sync()
+        actions = Action.objects.count()
+        self.write('p.md', self.POST.format(title='Second'))
+        self.sync()
+        self.assertEqual(Action.objects.count(), actions)
 
     def test_parse_keeps_quotes_and_indent(self):
         from blog.post_files import parse

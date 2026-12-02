@@ -2,11 +2,13 @@
 
 Runs at every pod start, after `migrate`. It never fails the start: a bad
 file is reported and skipped (the test suite rejects bad files before an
-image is built). Posts written in the admin (no `source`) are never touched.
+image is built). Posts written in the admin (no `source`) are never touched,
+except that a file with an admin post's slug and exact publish time adopts it.
 """
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
 from blog.models import Post
 from blog.post_files import AUTHOR, POSTS_DIR, PostFileError, parse, post_files
@@ -22,7 +24,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         paths = post_files(options['dir'])
-        counts = {'created': 0, 'updated': 0, 'unchanged': 0, 'skipped': 0}
+        counts = {'created': 0, 'adopted': 0, 'updated': 0, 'unchanged': 0, 'skipped': 0}
         for path in paths:
             try:
                 counts[self.sync(parse(path))] += 1
@@ -48,29 +50,40 @@ class Command(BaseCommand):
 
     def sync(self, pf):
         post = Post.objects.filter(source=pf.source).first()
-        if post is None and Post.objects.filter(slug=pf.slug, source__isnull=True).exists():
-            raise PostFileError(f'slug {pf.slug!r} belongs to a post written in the admin')
+        adopted = False
+        if post is None:
+            admin_post = Post.objects.filter(slug=pf.slug, source__isnull=True).first()
+            if admin_post is not None:
+                # A file with an admin post's slug and exact publish time
+                # takes that post over (same row: URL, comments, likes stay).
+                # Any other clash is refused.
+                if admin_post.publish != pf.publish:
+                    raise PostFileError(f'slug {pf.slug!r} belongs to a post written in the admin '
+                                        f'(published {admin_post.publish.isoformat()})')
+                post, adopted = admin_post, True
 
         author = self.author()
         wanted = {f: getattr(pf, f) for f in FIELDS}
-        if post is not None:
-            same = (all(getattr(post, f) == v for f, v in wanted.items())
-                    and post.author_id == author.id
-                    and set(post.tags.names()) == set(pf.tags))
-            if same:
-                # Saving would also log a new "blogged" activity, so don't.
-                return 'unchanged'
+        wanted['author'] = author
 
+        if post is None:
+            with transaction.atomic():
+                post = Post(source=pf.source, **wanted)
+                post.save()  # logs the one "blogged" activity
+                post.tags.set(pf.tags, clear=True)
+            return 'created'
+
+        changed = {f: v for f, v in wanted.items() if getattr(post, f) != v}
+        tags_changed = set(post.tags.names()) != set(pf.tags)
+        if not (changed or tags_changed or adopted):
+            return 'unchanged'
         with transaction.atomic():
-            created = post is None
-            if created:
-                post = Post(source=pf.source)
-            for f, v in wanted.items():
-                setattr(post, f, v)
-            post.author = author
-            post.save()
-            post.tags.set(pf.tags, clear=True)
-        return 'created' if created else 'updated'
+            # update(), not save(): save() logs a "blogged" activity, which
+            # an edit (or a restart) shouldn't.
+            Post.objects.filter(pk=post.pk).update(source=pf.source, updated=timezone.now(), **changed)
+            if tags_changed:
+                post.tags.set(pf.tags, clear=True)
+        return 'adopted' if adopted else 'updated'
 
     @staticmethod
     def author():

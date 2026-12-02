@@ -26,9 +26,13 @@ Body in Markdown (fenced code blocks work).
   Posts are by `wielandtech` (created without a password where it's missing,
   e.g. on review apps).
 - Deleting a file sets its post to draft; comments and likes are kept.
-- Posts written in the Django admin are never touched, and a file can't take
-  an admin post's slug. Edits made in the admin to a post from a file are
-  overwritten at the next pod start: edit the file instead.
+- Posts written in the Django admin are left alone, with one exception: a
+  file with an admin post's slug **and** exact publish time takes that post
+  over (same row, so its URL, comments and likes stay). That is how the posts
+  written before this folder existed moved in. Any other slug clash is refused.
+- Edits made in the admin to a post from a file are overwritten at the next
+  pod start: edit the file instead. Edits don't add a "blogged" activity; only
+  a new post does.
 - `blog/tests.py` parses every file here, so a malformed post fails the image
   build instead of reaching production. At runtime a bad file is skipped with
   an error in the pod log; it never stops the site from starting.
