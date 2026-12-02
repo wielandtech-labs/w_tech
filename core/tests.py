@@ -438,7 +438,7 @@ class SeoTests(TestCase):
             with self.subTest(path=path):
                 response = client.get(path, HTTP_HOST="bogus.example")
                 self.assertEqual(response.status_code, 400)
-                self.assertIn("400", response.content.decode())
+                self.assertIn("<title>400 Bad Request| WielandTech", response.content.decode())
 
 
 def _prom_matrix_response(result):
