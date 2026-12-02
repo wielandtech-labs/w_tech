@@ -6,15 +6,24 @@ import subprocess
 import sys
 
 from django.conf import settings
+from django.core.files.storage import storages
 from django.http import HttpResponse
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.urls import reverse
+from whitenoise.storage import CompressedManifestStaticFilesStorage
 
 from wielandtech.middleware import (
     InternalAdminCookieMiddleware,
     SecurityHeadersMiddleware,
     WwwRedirectMiddleware,
 )
+
+
+class StaticFilesStorageTests(SimpleTestCase):
+    def test_static_files_use_whitenoise_manifest_storage(self):
+        # Django 5.1 dropped STATICFILES_STORAGE without a warning (#75); only
+        # STORAGES['staticfiles'] gives hashed, compressed, cacheable assets.
+        self.assertIsInstance(storages["staticfiles"], CompressedManifestStaticFilesStorage)
 
 
 class InternalAdminCookieMiddlewareTests(SimpleTestCase):
