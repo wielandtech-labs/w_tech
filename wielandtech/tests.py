@@ -96,6 +96,20 @@ class SecurityHeadersMiddlewareTests(SimpleTestCase):
         self.assertEqual(response['X-Frame-Options'], 'DENY')
         self.assertEqual(response['Referrer-Policy'], 'strict-origin-when-cross-origin')
 
+    def test_disallowed_host_gets_baseline_headers_without_csp(self):
+        # get_host() raises DisallowedHost here; the middleware must not (#91).
+        response = self._run('bogus.example')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(response['X-Frame-Options'], 'DENY')
+        self.assertNotIn('Content-Security-Policy', response)
+
+    def test_bad_host_400_page_keeps_security_headers(self):
+        response = Client(raise_request_exception=False).get('/', HTTP_HOST='bogus.example')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
+        self.assertEqual(response['X-Frame-Options'], 'DENY')
+        self.assertEqual(response['Referrer-Policy'], 'strict-origin-when-cross-origin')
+
 
 
 class WwwRedirectMiddlewareTests(SimpleTestCase):

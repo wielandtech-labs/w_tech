@@ -83,6 +83,9 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django_prometheus.middleware.PrometheusBeforeMiddleware',  # Prometheus (must be first)
     'wielandtech.middleware.AllowMetricsEndpointMiddleware',  # Allow Prometheus scraping via pod IP
+    # Outside everything that can reject the request (a bad Host raises in
+    # WwwRedirect), so 400s and redirects get the security headers too (#91).
+    'wielandtech.middleware.SecurityHeadersMiddleware',
     'wielandtech.middleware.WwwRedirectMiddleware',  # www -> apex, before anything sets a cookie
     'wielandtech.middleware.InternalAdminCookieMiddleware',  # Must precede Session/Csrf middleware
     'django.middleware.security.SecurityMiddleware',
@@ -95,7 +98,6 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     # Custom security middleware
     'wielandtech.middleware.RestrictAdminMiddleware',
-    'wielandtech.middleware.SecurityHeadersMiddleware',
     'django_prometheus.middleware.PrometheusAfterMiddleware',  # Prometheus (must be last)
 ]
 

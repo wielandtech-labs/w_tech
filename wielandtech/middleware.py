@@ -3,6 +3,7 @@ Custom middleware for security and access control.
 """
 from django.http import HttpResponseForbidden, HttpResponsePermanentRedirect
 from django.conf import settings
+from django.core.exceptions import DisallowedHost
 
 # Hosts allowed to reach the Django admin (LAN-only access paths).
 INTERNAL_ADMIN_HOSTS = [
@@ -16,6 +17,19 @@ CSP_HOSTS = [
     'raphaelwieland.com',
     'www.raphaelwieland.com',
 ]
+
+
+def _response_host(request):
+    """
+    The request's host without its port, or '' when it isn't in ALLOWED_HOSTS.
+    For the response path only: Django already turned that DisallowedHost into
+    a 400, and raising again here would swap in a fresh 400 response that
+    skips the security headers (#91).
+    """
+    try:
+        return request.get_host().split(':')[0]
+    except DisallowedHost:
+        return ''
 
 
 class AllowMetricsEndpointMiddleware:
@@ -126,7 +140,7 @@ class SecurityHeadersMiddleware:
         response['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         
         # Add CSP for public domains only
-        host = request.get_host().split(':')[0]
+        host = _response_host(request)
         if host in CSP_HOSTS:
             response['Content-Security-Policy'] = (
                 "default-src 'self'; "
