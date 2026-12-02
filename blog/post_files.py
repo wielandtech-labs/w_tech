@@ -1,4 +1,4 @@
-"""Blog posts kept as Markdown files in blog/posts/ (see README.md there).
+"""Parse the blog posts kept as Markdown files in blog/posts/ (see README.md there).
 
 Each file starts with a front-matter block of `key: value` lines:
 
@@ -20,8 +20,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 POSTS_DIR = Path(settings.BASE_DIR) / 'blog' / 'posts'
-DEFAULT_AUTHOR = 'wielandtech'
-KEYS = {'title', 'slug', 'publish', 'tags', 'status', 'author'}
+AUTHOR = 'wielandtech'
+KEYS = {'title', 'slug', 'publish', 'tags', 'status'}
 STATUSES = {'published', 'draft'}
 
 
@@ -37,7 +37,6 @@ class PostFile:
     publish: datetime.datetime
     tags: list
     status: str
-    author: str
     body: str
 
 
@@ -64,7 +63,10 @@ def parse(path):
         key = key.strip()
         if not sep or key not in KEYS:
             raise PostFileError(f'{path.name}: bad front-matter line {line!r}')
-        meta[key] = value.strip().strip('"\'')
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        meta[key] = value
 
     for key in ('title', 'slug', 'publish'):
         if not meta.get(key):
@@ -80,7 +82,8 @@ def parse(path):
         raise PostFileError(f'{path.name}: publish {meta["publish"]!r} is not an ISO date') from None
     if timezone.is_naive(publish):
         publish = timezone.make_aware(publish)
-    body = '\n'.join(lines[end + 1:]).strip() + '\n'
+    # Strip blank lines only: a leading indented code block keeps its indent.
+    body = '\n'.join(lines[end + 1:]).strip('\n').rstrip() + '\n'
     if not body.strip():
         raise PostFileError(f'{path.name}: body is empty')
 
@@ -91,6 +94,5 @@ def parse(path):
         publish=publish,
         tags=[t.strip() for t in meta.get('tags', '').split(',') if t.strip()],
         status=status,
-        author=meta.get('author') or DEFAULT_AUTHOR,
         body=body,
     )

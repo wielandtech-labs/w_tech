@@ -242,7 +242,7 @@ class SyncPostsTests(TestCase):
 
     def test_repo_post_files_are_valid(self):
         # The build gate: a malformed post fails the tests, not the pod start.
-        from blog.posts import parse, post_files
+        from blog.post_files import parse, post_files
         posts = [parse(p) for p in post_files()]
         self.assertTrue(posts)
         slugs = [p.slug for p in posts]
@@ -305,11 +305,29 @@ class SyncPostsTests(TestCase):
         self.assertIn('written in the admin', err)
         self.assertEqual(Post.objects.get(slug='file-post').body, 'mine')
 
+    def test_parse_keeps_quotes_and_indent(self):
+        from blog.post_files import parse
+        text = self.POST.format(title="Writing 'Hello'").replace(
+            'Hello **world**.', '    $ indented code\n\nText.')
+        self.write('p.md', text)
+        pf = parse(self.dir / 'p.md')
+        self.assertEqual(pf.title, "Writing 'Hello'")
+        self.assertTrue(pf.body.startswith('    $ indented code'))
+        self.write('p.md', self.POST.format(title='"Quoted"'))
+        self.assertEqual(parse(self.dir / 'p.md').title, 'Quoted')
+
+    def test_unreadable_file_does_not_fail_the_command(self):
+        self.write('good.md', self.POST.format(title='Good'))
+        (self.dir / 'bad.md').write_bytes(b'---\ntitle: caf\xe9\n')
+        out, err = self.sync()
+        self.assertIn('1 created', out)
+        self.assertIn('skipped bad.md', err)
+
     def test_parse_rejects_bad_front_matter(self):
-        from blog.posts import PostFileError, parse
+        from blog.post_files import PostFileError, parse
         cases = {
             'missing title': self.POST.format(title=''),
-            'unknown key': self.POST.format(title='x').replace('tags:', 'tagz:'),
+            'unknown key': self.POST.format(title='x').replace('tags:', 'author: me\ntagz:'),
             'bad status': self.POST.format(title='x').replace('---\nHello', 'status: live\n---\nHello'),
             'bad date': self.POST.format(title='x').replace('2026-12-02T12', 'Dec 2 12'),
             'bad slug': self.POST.format(title='x').replace('file-post', 'File Post'),

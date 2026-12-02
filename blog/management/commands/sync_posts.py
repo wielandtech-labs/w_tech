@@ -6,10 +6,10 @@ image is built). Posts written in the admin (no `source`) are never touched.
 """
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
-from django.db import IntegrityError, transaction
+from django.db import transaction
 
 from blog.models import Post
-from blog.posts import POSTS_DIR, PostFileError, parse, post_files
+from blog.post_files import AUTHOR, POSTS_DIR, PostFileError, parse, post_files
 
 FIELDS = ('title', 'slug', 'publish', 'status', 'body')
 
@@ -26,16 +26,22 @@ class Command(BaseCommand):
         for path in paths:
             try:
                 counts[self.sync(parse(path))] += 1
-            except (PostFileError, IntegrityError) as exc:
+            # Anything else too (a bad encoding, a DB hiccup, a concurrent
+            # replica creating the same post): the site must still start.
+            except Exception as exc:  # noqa: BLE001
                 counts['skipped'] += 1
                 self.stderr.write(f'sync_posts: skipped {path.name}: {exc}')
 
         # A deleted file unpublishes its post rather than deleting it, so its
         # comments and likes survive. A file that failed to parse still
         # exists, so its post stays as it was.
-        unpublished = (Post.objects.filter(source__isnull=False, status=Post.Status.PUBLISHED)
-                       .exclude(source__in=[p.name for p in paths])
-                       .update(status=Post.Status.DRAFT))
+        try:
+            unpublished = (Post.objects.filter(source__isnull=False, status=Post.Status.PUBLISHED)
+                           .exclude(source__in=[p.name for p in paths])
+                           .update(status=Post.Status.DRAFT))
+        except Exception as exc:  # noqa: BLE001
+            unpublished = 0
+            self.stderr.write(f'sync_posts: unpublishing removed posts failed: {exc}')
 
         self.stdout.write('sync_posts: ' + ', '.join(f'{v} {k}' for k, v in counts.items())
                           + f', {unpublished} unpublished')
@@ -45,7 +51,7 @@ class Command(BaseCommand):
         if post is None and Post.objects.filter(slug=pf.slug, source__isnull=True).exists():
             raise PostFileError(f'slug {pf.slug!r} belongs to a post written in the admin')
 
-        author = self.author(pf.author)
+        author = self.author()
         wanted = {f: getattr(pf, f) for f in FIELDS}
         if post is not None:
             same = (all(getattr(post, f) == v for f, v in wanted.items())
@@ -67,10 +73,10 @@ class Command(BaseCommand):
         return 'created' if created else 'updated'
 
     @staticmethod
-    def author(username):
+    def author():
         # Review apps and dev start from an empty database: create the author
         # there, with no usable password.
-        user, created = get_user_model().objects.get_or_create(username=username)
+        user, created = get_user_model().objects.get_or_create(username=AUTHOR)
         if created:
             user.set_unusable_password()
             user.save(update_fields=['password'])
