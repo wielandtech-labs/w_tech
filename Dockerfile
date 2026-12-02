@@ -35,14 +35,17 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Not part of the runtime image: buildkit only builds stages the requested
 # target depends on. The runner has no Docker daemon or service containers, so
 # tests run here against sqlite; Postgres-only tests skip themselves.
+# collectstatic runs first so templates render against the manifest storage
+# that prod uses: a {% static %} ref to a missing file then fails the tests.
 FROM builder AS test
 WORKDIR /wielandtech
 COPY . .
-RUN DATABASE_ENGINE=sqlite \
-    DJANGO_SECRET_KEY=build-only-not-a-secret \
-    RECAPTCHA_PUBLIC_KEY=dummy \
-    RECAPTCHA_PRIVATE_KEY=dummy \
-    python manage.py test --noinput -v 2
+RUN export DATABASE_ENGINE=sqlite \
+        DJANGO_SECRET_KEY=build-only-not-a-secret \
+        RECAPTCHA_PUBLIC_KEY=dummy \
+        RECAPTCHA_PRIVATE_KEY=dummy \
+    && python manage.py collectstatic --noinput -v 0 \
+    && python manage.py test --noinput -v 2
 
 
 # --- stage 2: runtime image ---

@@ -177,7 +177,13 @@ python manage.py runserver
 
 ### Testing
 ```bash
-# Run tests
+# Run tests the way CI does (sqlite, collectstatic, then the suite)
+docker build --target test .
+
+# Running them directly needs a static manifest first: templates render
+# through WhiteNoise's manifest storage, which raises on uncollected files.
+# STATIC_ROOT is /app/static/, so it must be writable.
+python manage.py collectstatic --noinput
 python manage.py test
 
 # Run with coverage
