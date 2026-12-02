@@ -22,9 +22,13 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
+# requirements.txt pins every package, transitive ones included (compiled
+# from requirements.in). --no-deps installs exactly that list, so a rebuild
+# cannot pull in a newer version of anything; pip check fails the build if the
+# list is missing a package something needs.
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --upgrade pip && pip install -r requirements.txt
+    pip install --upgrade pip && pip install --no-deps -r requirements.txt && pip check
 
 
 # --- test stage: run the Django test suite (CI builds it with `target: test`) ---
