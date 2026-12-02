@@ -1,7 +1,7 @@
 import threading
 import requests
 from django.core.cache import cache
-from django.test import TestCase, SimpleTestCase, override_settings
+from django.test import Client, TestCase, SimpleTestCase, override_settings
 from django.urls import reverse
 from unittest import mock
 from core.views import (
@@ -429,6 +429,16 @@ class SeoTests(TestCase):
         body = self.client.get("/sitemap.xml", **PROD).content.decode()
         self.assertIn("<loc>https://raphaelwieland.com/</loc>", body)
         self.assertIn("<loc>https://raphaelwieland.com/blog/</loc>", body)
+
+    def test_unknown_host_gets_branded_400_not_500(self):
+        # The 400 page renders through the seo context processor, which must
+        # not re-raise DisallowedHost (#90).
+        client = Client(raise_request_exception=False)
+        for path in ("/", "/admin/login/"):
+            with self.subTest(path=path):
+                response = client.get(path, HTTP_HOST="bogus.example")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("<title>400 Bad Request| WielandTech", response.content.decode())
 
 
 def _prom_matrix_response(result):
