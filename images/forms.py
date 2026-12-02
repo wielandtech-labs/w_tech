@@ -1,15 +1,28 @@
 from django import forms
 from django.core.files.base import ContentFile
+from django.db import models
 from django.utils.text import slugify
 from django.conf import settings
 from .fetch import fetch_image
 from .models import Image
 
 
+def https_urlfield(db_field, **kwargs):
+    """Build form fields so a URL typed without a scheme means https.
+
+    Django 6.0 makes https the default (5.x assumes http and warns); choosing
+    it here keeps the behaviour the same across that upgrade.
+    """
+    if isinstance(db_field, models.URLField):
+        kwargs.setdefault('assume_scheme', 'https')
+    return db_field.formfield(**kwargs)
+
+
 class ImageCreateForm(forms.ModelForm):
     class Meta:
         model = Image
         fields = ('title', 'url', 'description')
+        formfield_callback = https_urlfield
         widgets = {
             'url': forms.HiddenInput,
         }
@@ -40,6 +53,7 @@ class ImageUploadForm(forms.ModelForm):
     class Meta:
         model = Image
         fields = ('title', 'url', 'image', 'description')
+        formfield_callback = https_urlfield
         widgets = {
             'url': forms.URLInput(attrs={'placeholder': 'Enter image URL (optional)'}),
         }
