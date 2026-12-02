@@ -1,10 +1,10 @@
 # Companion to docker-build.yml for the required "build" branch-protection
-# check. docker-build.yml path-ignores docs ("**.md", "docs/**"), so a
+# check. docker-build.yml skips docs ("**.md", "docs/**", but not blog posts), so a
 # docs-only PR would never report the required check and could never merge.
 # This workflow triggers on exactly the inverse paths and reports a job with
 # the SAME name ("build") that passes immediately.
 #
-# Keep the paths here in sync with docker-build.yml's paths-ignore.
+# Keep the paths here the inverse of docker-build.yml's paths.
 name: Build (docs-only pass)
 
 on:
@@ -13,6 +13,7 @@ on:
     paths:
       - "**.md"
       - "docs/**"
+      - "!blog/posts/*.md"
 
 permissions:
   contents: read

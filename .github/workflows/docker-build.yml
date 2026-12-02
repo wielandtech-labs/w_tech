@@ -8,14 +8,22 @@ on:
       # pull_request trigger. Building dev-* tags for them would deploy every
       # Renovate branch to dev, which tracks the newest dev-* tag (w_homelab#1906).
       - "!renovate/**"
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+    # Docs don't need an image, but blog posts do: they ship inside it.
+    # Later patterns override earlier ones. Keep docs-only-build-pass.yml the inverse.
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "blog/posts/*.md"
   pull_request:
     branches: [ main ]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
+    # Docs don't need an image, but blog posts do: they ship inside it.
+    # Later patterns override earlier ones. Keep docs-only-build-pass.yml the inverse.
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "blog/posts/*.md"
 
 concurrency:
   group: docker-${{ github.ref }}

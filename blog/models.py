@@ -33,6 +33,10 @@ class Post(models.Model):
                                         related_name='blog_posts_liked',
                                         blank=True)
     total_likes = models.PositiveIntegerField(db_index=True, default=0)
+    # File name under blog/posts/ for posts managed in git (see the
+    # sync_posts command); null for posts written in the admin.
+    source = models.CharField(max_length=255, null=True, blank=True,
+                              unique=True, editable=False)
 
     class Meta:
         ordering = ('-publish',)
