@@ -1,0 +1,28 @@
+# Direct runtime dependencies, by name. The versions live in requirements.txt,
+# which is compiled from this file, pins every package (transitive ones too)
+# and is what the image installs. Renovate bumps the pins in requirements.txt.
+#
+# After adding or removing a line here, recompile. Existing pins are kept;
+# add --upgrade-package <name> to move one on purpose:
+#   uv pip compile requirements.in --python-version 3.13 -o requirements.txt
+
+asgiref
+Django
+django-prometheus
+django-taggit
+dotenv
+gunicorn
+Markdown
+Pygments
+psycopg2-binary
+pillow
+python-dotenv
+sqlparse
+tzdata
+social-auth-app-django<6  # 6+ is untested here; unpinned it jumped to 8.x
+certifi
+easy-thumbnails
+redis
+whitenoise
+requests
+django-recaptcha
