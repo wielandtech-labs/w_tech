@@ -159,10 +159,11 @@ USE_TZ = True
 
 # Static and media files (Docker paths)
 STATIC_URL = '/static/'
+# Project-level files only. Each installed app's static/ folder (core, account,
+# blog, images) is collected by AppDirectoriesFinder; listing one here as well
+# makes collectstatic find every file in it twice.
 STATICFILES_DIRS = [
     BASE_DIR / 'static',
-    BASE_DIR / 'core/static',
-    BASE_DIR / 'account/static',
 ]
 STATIC_ROOT = '/app/static/'
 
