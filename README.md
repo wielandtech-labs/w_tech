@@ -80,7 +80,8 @@ w_tech/
 ├── .env                      # Environment variables
 ├── Dockerfile                # Docker image for CI/CD
 ├── manage.py                 # Django CLI
-├── requirements.txt          # Python dependencies
+├── requirements.in           # Direct Python dependencies, by name
+├── requirements.txt          # Compiled from requirements.in: every package pinned
 └── README.md                 # Documentation
 ```
 
@@ -111,6 +112,13 @@ venv\Scripts\activate
 3. Install dependencies:
 ```bash
 pip install -r requirements.txt
+```
+
+To add a dependency, add its name to `requirements.in` and recompile the
+pinned list (the image installs `requirements.txt` with `--no-deps`;
+Renovate bumps the pins in `requirements.txt`):
+```bash
+uv pip compile requirements.in --python-version 3.13 -o requirements.txt
 ```
 
 4. Configure environment variables in `.env`:
