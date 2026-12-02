@@ -41,6 +41,22 @@ class ImageFormTests(TestCase):
         form = ImageCreateForm(data={'title': 'Test', 'url': 'http://example.com/image.txt', 'description': 'desc'})
         self.assertFalse(form.is_valid())
 
+    def test_url_without_a_scheme_means_https(self):
+        # Django 6.0 changes the assumed scheme from http to https; the forms
+        # choose https themselves so the upgrade changes nothing.
+        create = ImageCreateForm(data={'title': 'Test', 'url': 'example.com/image.jpg', 'description': 'desc'})
+        self.assertTrue(create.is_valid(), create.errors)
+        self.assertEqual(create.cleaned_data['url'], 'https://example.com/image.jpg')
+        upload = ImageUploadForm(data={'title': 'Test', 'url': 'example.com/image.png', 'description': 'desc'})
+        self.assertTrue(upload.is_valid(), upload.errors)
+        self.assertEqual(upload.cleaned_data['url'], 'https://example.com/image.png')
+
+    def test_admin_form_means_https_too(self):
+        from django.contrib import admin
+        field = admin.site._registry[Image].formfield_for_dbfield(
+            Image._meta.get_field('url'), request=None)
+        self.assertEqual(field.assume_scheme, 'https')
+
     def test_image_upload_form_mutual_exclusion(self):
         form = ImageUploadForm(data={'title': 'Test', 'description': 'desc'})
         self.assertFalse(form.is_valid())
