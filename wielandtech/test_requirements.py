@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from django.test import SimpleTestCase
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parent.parent
 PIN = re.compile(r'^([A-Za-z0-9_.\-]+)==(\S+)$')
@@ -26,12 +27,19 @@ class RequirementsTests(SimpleTestCase):
         for line in _requirement_lines('requirements.txt'):
             self.assertRegex(line, PIN, f'requirements.txt: {line!r} is not pinned with ==')
 
-    def test_every_direct_dependency_is_compiled(self):
-        compiled = {_name(PIN.match(line).group(1)) for line in _requirement_lines('requirements.txt')}
+    def test_every_direct_dependency_is_compiled_within_its_bounds(self):
+        compiled = dict(PIN.match(line).groups() for line in _requirement_lines('requirements.txt'))
+        compiled = {_name(name): version for name, version in compiled.items()}
         for line in _requirement_lines('requirements.in'):
-            name = re.match(r'[A-Za-z0-9_.\-]+', line).group(0)
-            self.assertIn(
-                _name(name), compiled,
-                f'{name} is in requirements.in but not in requirements.txt; '
+            wanted = Requirement(line.split('#')[0].strip())
+            version = compiled.get(_name(wanted.name))
+            self.assertIsNotNone(
+                version,
+                f'{wanted.name} is in requirements.in but not in requirements.txt; '
                 'run uv pip compile (see requirements.in)',
+            )
+            self.assertTrue(
+                wanted.specifier.contains(version, prereleases=True),
+                f'requirements.txt pins {wanted.name}=={version}, outside {wanted.specifier} '
+                'from requirements.in',
             )
