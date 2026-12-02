@@ -51,6 +51,12 @@ class ImageFormTests(TestCase):
         self.assertTrue(upload.is_valid(), upload.errors)
         self.assertEqual(upload.cleaned_data['url'], 'https://example.com/image.png')
 
+    def test_admin_form_means_https_too(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+        form = admin.site._registry[Image].get_form(RequestFactory().get('/'))
+        self.assertEqual(form.base_fields['url'].assume_scheme, 'https')
+
     def test_image_upload_form_mutual_exclusion(self):
         form = ImageUploadForm(data={'title': 'Test', 'description': 'desc'})
         self.assertFalse(form.is_valid())
