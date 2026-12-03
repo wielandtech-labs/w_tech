@@ -1,7 +1,13 @@
 name: Dispatch Review App Cleanup
 
+# pull_request_target, not pull_request: GitHub runs no pull_request workflow
+# for a PR that has a merge conflict, and that includes its `closed` event.
+# w_tech#97 conflicted with #98 once #98 merged, so closing it dispatched no
+# cleanup and its review app stayed up (w_homelab#2287). pull_request_target
+# runs from main's copy of this file and fires either way. Safe here: the job
+# checks out nothing and only sends the PR number and URL.
 on:
-  pull_request:
+  pull_request_target:
     branches: [ main ]
     types: [ closed ]
 
