@@ -129,3 +129,30 @@ class ViewTests(TestCase):
         unfollow = self.client.post(reverse('account:user_follow'), {'id': other.id, 'action': 'unfollow'},
                                     HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertJSONEqual(unfollow.content, {'status': 'ok'})
+
+
+class SocialLoginTests(TestCase):
+    """social-auth-app-django 6+ only starts a login on a CSRF-protected POST."""
+
+    def test_login_page_posts_to_social_begin(self):
+        response = self.client.get(reverse('login'))
+        for backend in ('facebook', 'google-oauth2'):
+            self.assertContains(
+                response,
+                f'<form action="{reverse("social:begin", args=[backend])}" method="post">',
+            )
+
+    def test_social_begin_rejects_get(self):
+        response = self.client.get(reverse('social:begin', args=['google-oauth2']))
+        self.assertEqual(response.status_code, 405)
+
+    @override_settings(SOCIAL_AUTH_GOOGLE_OAUTH2_KEY='key', SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET='secret')
+    def test_social_begin_post_redirects_to_provider(self):
+        response = self.client.post(reverse('social:begin', args=['google-oauth2']))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith('https://accounts.google.com/'))
+
+    def test_pipeline_steps_import(self):
+        from social_core.utils import module_member
+        for step in settings.SOCIAL_AUTH_PIPELINE:
+            self.assertTrue(callable(module_member(step)), step)

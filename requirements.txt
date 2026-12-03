@@ -4,6 +4,7 @@ asgiref==3.8.1
     # via
     #   -r requirements.in
     #   django
+    #   social-auth-app-django
 certifi==2026.11.20
     # via
     #   -r requirements.in
@@ -79,9 +80,9 @@ requests==2.34.2
     #   social-auth-core
 requests-oauthlib==2.0.0
     # via social-auth-core
-social-auth-app-django==5.6.0
+social-auth-app-django==7.2.0
     # via -r requirements.in
-social-auth-core==4.9.1
+social-auth-core==6.2.0
     # via social-auth-app-django
 sqlparse==0.6.1
     # via
