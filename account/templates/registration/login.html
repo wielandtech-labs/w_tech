@@ -21,10 +21,16 @@
     <div class="social">
         <ul>
             <li class="facebook">
-                <a href="{% url "social:begin" "facebook" %}">Log-in with Facebook</a>
+                <form action="{% url "social:begin" "facebook" %}" method="post">
+                    {% csrf_token %}
+                    <input type="submit" value="Log-in with Facebook">
+                </form>
             </li>
             <li class="google">
-                <a href="{% url "social:begin" "google-oauth2" %}">Log-in with Google</a>
+                <form action="{% url "social:begin" "google-oauth2" %}" method="post">
+                    {% csrf_token %}
+                    <input type="submit" value="Log-in with Google">
+                </form>
             </li>
         </ul>
     </div>

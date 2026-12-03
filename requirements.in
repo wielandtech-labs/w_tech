@@ -19,7 +19,7 @@ pillow
 python-dotenv
 sqlparse
 tzdata
-social-auth-app-django<6  # 6+ is untested here; unpinned it jumped to 8.x
+social-auth-app-django<8  # 7.x pairs with social-auth-core 6.x; 8.x needs core 7 and is untested here
 certifi
 easy-thumbnails
 redis
