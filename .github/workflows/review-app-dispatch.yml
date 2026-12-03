@@ -4,11 +4,12 @@ name: Dispatch Review App Cleanup
 # for a PR that has a merge conflict, and that includes its `closed` event.
 # w_tech#97 conflicted with #98 once #98 merged, so closing it dispatched no
 # cleanup and its review app stayed up (w_homelab#2287). pull_request_target
-# runs from main's copy of this file and fires either way. Safe here: the job
-# checks out nothing and only sends the PR number and URL.
+# runs the base branch's copy of this file and fires either way. Safe here: the job
+# checks out nothing and only sends the PR number and URL. No branches filter:
+# a PR retargeted away from main still has its review app, and a delete with
+# nothing to remove is a no-op in w_homelab.
 on:
   pull_request_target:
-    branches: [ main ]
     types: [ closed ]
 
 permissions:
