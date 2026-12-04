@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+# closure test (w_homelab#2291), do not merge
 """Django's command-line utility for administrative tasks."""
 import os
 import sys
