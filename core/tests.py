@@ -26,14 +26,15 @@ class HomepageViewTests(TestCase):
         self.assertTemplateUsed(response, 'core/index.html')
         self.assertContains(response, 'https://wielandtech.com/')
 
-    def test_projects_lead_with_idea_to_loan(self):
+    def test_projects_list_idea_to_loan_between_warn_index_and_r12d(self):
         html = self.client.get(reverse('core:core_home')).content.decode()
         link = '<a href="https://ideatoloan.com/" target="_blank">Idea to Loan</a>'
         self.assertIn(link, html)
         projects = html[html.index('id="projects"'):]
-        self.assertLess(projects.index(link), projects.index('https://r12d.ch/'))
-        # It is the first entry in the section.
-        self.assertEqual(projects.index('class="job">') + len('class="job">'), projects.index(link))
+        hrefs = [projects.index(h) for h in ('https://warnindex.com/', link, 'https://r12d.ch/')]
+        self.assertEqual(hrefs, sorted(hrefs))
+        # Directly after WARN Index: no other entry in between.
+        self.assertEqual(projects[hrefs[0]:hrefs[1]].count('class="job"'), 1)
 
 
 class SocialPageTests(TestCase):
