@@ -26,6 +26,15 @@ class HomepageViewTests(TestCase):
         self.assertTemplateUsed(response, 'core/index.html')
         self.assertContains(response, 'https://wielandtech.com/')
 
+    def test_projects_lead_with_idea_to_loan(self):
+        html = self.client.get(reverse('core:core_home')).content.decode()
+        link = '<a href="https://ideatoloan.com/" target="_blank">Idea to Loan</a>'
+        self.assertIn(link, html)
+        projects = html[html.index('id="projects"'):]
+        self.assertLess(projects.index(link), projects.index('https://r12d.ch/'))
+        # It is the first entry in the section.
+        self.assertEqual(projects.index('class="job">') + len('class="job">'), projects.index(link))
+
 
 class SocialPageTests(TestCase):
     def test_lists_profiles(self):
