@@ -43,7 +43,7 @@ gunicorn==27.0.1
     # via -r requirements.in
 idna==3.22
     # via requests
-markdown==3.11.4
+markdown==3.11.5
     # via -r requirements.in
 oauthlib==4.0.1
     # via
@@ -65,7 +65,7 @@ pygments==2.21.1
     # via -r requirements.in
 pyjwt==2.15.1
     # via social-auth-core
-python-dotenv==1.2.4
+python-dotenv==1.2.5
     # via
     #   -r requirements.in
     #   dotenv
