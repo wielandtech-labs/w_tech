@@ -84,6 +84,8 @@ re-running a run (w_homelab#2198).
   Traefik buckets (0.025–5 s), null at or past the top one
   (`TRAEFIK_TOP_BUCKET`). It, `traffic` and `error_rate` leave out `INGRESS_EXCLUDE`
   (monitoring, ntfy, Homepage: internal tools and long-lived streams).
+  `merged_prs.count` (w_homelab, private) needs `HOMELAB_GITHUB_TOKEN`; without
+  it the card is null, and after a GitHub failure it keeps the last count.
   `projects.<slug>` holds each w_portfolio case study's own SLOs; a new case
   study needs an entry in `PROJECTS` (`core/views.py`), live in prod before
   w_portfolio shows it, and a public blackbox target in w_homelab. The `Site` record (sitemap, password-reset links) points at

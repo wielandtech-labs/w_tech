@@ -251,7 +251,8 @@ class ClusterMetricsViewTests(TestCase):
 
     def test_w_portfolio_contract(self):
         # wielandtech.com (wielandtech-labs/w_portfolio) proxies this endpoint
-        # and reads these paths in src/components/LiveStats.astro.
+        # and reads these paths in src/components/Live{Stats,Metric}.astro.
+        cache.set('merged_prs', 2472)
         with mock.patch('core.views.requests.get', side_effect=self._fake_get()):
             data = self.client.get(self.url).json()
 
@@ -260,7 +261,7 @@ class ClusterMetricsViewTests(TestCase):
             'availability.percentage', 'availability.services', 'availability.state',
             'availability.slo_met',
             'nodes.count', 'nodes.ready', 'traffic.requests_per_second',
-            'database.size_mb', 'database.databases',
+            'database.size_mb', 'database.databases', 'merged_prs.count',
             'latency.p99_ms', 'error_rate.percentage',
             'cpu.percentage', 'memory.percentage',
             # each case study's own SLOs
@@ -457,6 +458,45 @@ class ClusterMetricsViewTests(TestCase):
 
         self.assertEqual(data['status'], 'cached')
         self.assertEqual(data['cpu']['percentage'], 31.2)
+
+    def _merged_prs(self, **post):
+        cache.delete('cluster_metrics')
+        with mock.patch('core.views.requests.get', side_effect=self._fake_get()), \
+                mock.patch('core.views.requests.post', **post) as mocked:
+            return self.client.get(self.url).json(), mocked
+
+    @staticmethod
+    def _github_response(payload):
+        response = mock.Mock()
+        response.json.return_value = payload
+        return response
+
+    def test_merged_prs_without_token_is_null(self):
+        data, post = self._merged_prs()
+
+        self.assertIsNone(data['merged_prs'])
+        post.assert_not_called()
+
+    @override_settings(HOMELAB_GITHUB_TOKEN='test-token')
+    def test_merged_prs_kept_when_github_fails(self):
+        ok = self._github_response({'data': {'repository': {'pullRequests': {'totalCount': 2472}}}})
+        data, _ = self._merged_prs(return_value=ok)
+        self.assertEqual(data['merged_prs']['count'], 2472)
+
+        # Within the TTL GitHub isn't asked again
+        data, post = self._merged_prs()
+        self.assertEqual(data['merged_prs']['count'], 2472)
+        post.assert_not_called()
+
+        # An expired token answers 401, one without access a null repository
+        no_access = self._github_response({'data': {'repository': None}, 'errors': []})
+        for failure in ({'side_effect': requests.exceptions.HTTPError('401')}, {'return_value': no_access}):
+            cache.delete('merged_prs_checked')
+            data, post = self._merged_prs(**failure)
+            post.assert_called_once()
+            self.assertEqual(data['merged_prs']['count'], 2472)
+            self.assertEqual(data['status'], 'ok')
+            self.assertEqual(data['errors'], [])
 
     def test_cache_backend_error_returns_json(self):
         with mock.patch('core.views.cache.get', side_effect=ConnectionError('redis down')):
