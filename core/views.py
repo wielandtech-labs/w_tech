@@ -374,6 +374,33 @@ def _project_metrics(futures, errors):
     return projects
 
 
+MERGED_PRS_TTL = 10 * 60
+MERGED_PRS_QUERY = '''{ repository(owner: "wielandtech-labs", name: "w_homelab") {
+  pullRequests(states: MERGED) { totalCount } } }'''
+
+
+def _merged_prs():
+    """Merged pull requests in w_homelab, or None if never fetched.
+
+    Asks GitHub at most once per MERGED_PRS_TTL, whether or not that works, and
+    keeps the last known count: it only grows, so an old one is still true.
+    """
+    if settings.HOMELAB_GITHUB_TOKEN and cache.add('merged_prs_checked', True, MERGED_PRS_TTL):
+        try:
+            response = requests.post(
+                'https://api.github.com/graphql',
+                json={'query': MERGED_PRS_QUERY},
+                headers={'Authorization': f'Bearer {settings.HOMELAB_GITHUB_TOKEN}'},
+                timeout=3,
+            )
+            response.raise_for_status()
+            count = int(response.json()['data']['repository']['pullRequests']['totalCount'])
+            cache.set('merged_prs', count, None)
+        except (requests.exceptions.RequestException, KeyError, TypeError, ValueError) as e:
+            logger.warning(f"Merged PR count failed: {e}")
+    return cache.get('merged_prs')
+
+
 def get_cluster_metrics(request):
     """
     Cluster metrics for the homelab page, sourced from Prometheus
@@ -396,11 +423,12 @@ def _cluster_metrics_response():
 
     # Run every query at once: a cache miss then costs the slowest query, not
     # the sum of all of them (which set the ingress p99 this page reports).
-    with ThreadPoolExecutor(max_workers=len(CLUSTER_QUERIES) + len(PROJECT_QUERIES) + 2) as pool:
+    with ThreadPoolExecutor(max_workers=len(CLUSTER_QUERIES) + len(PROJECT_QUERIES) + 3) as pool:
         futures = {key: pool.submit(_prom, query) for key, query in CLUSTER_QUERIES.items()}
         daily = pool.submit(_availability_daily)
         project_futures = {key: pool.submit(_prom_by, *query) for key, query in PROJECT_QUERIES.items()}
         project_futures['project_daily'] = pool.submit(_project_daily)
+        merged_prs = pool.submit(_merged_prs)
 
     values = {}
     errors = []
@@ -447,6 +475,7 @@ def _cluster_metrics_response():
         'latency': None,
         'error_rate': None,
         'database': None,
+        'merged_prs': None,
         'status': 'ok',
         'cache_hit': False,
         'errors': errors,
@@ -525,6 +554,10 @@ def _cluster_metrics_response():
             'databases': int(values['db_count']),
             'description': 'Postgres Data',
         }
+
+    count = merged_prs.result()
+    if count is not None:
+        metrics['merged_prs'] = {'count': count, 'description': 'Merged Pull Requests'}
 
     # A failing project query mustn't cost the cluster cards their fallback
     cluster_complete = not errors

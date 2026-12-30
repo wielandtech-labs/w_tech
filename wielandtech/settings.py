@@ -251,6 +251,10 @@ CACHES = {
 # Prometheus (kube-prometheus-stack) backing the homelab cluster metrics
 PROMETHEUS_URL = os.environ.get('PROMETHEUS_URL', 'http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090')
 
+# Read-only token (Pull requests on w_homelab, a private repo) for the merged
+# PR count in /api/metrics/. Unset: the count is null.
+HOMELAB_GITHUB_TOKEN = os.environ.get('HOMELAB_GITHUB_TOKEN', '')
+
 # Security settings for production
 # These are enabled when DEBUG=False
 if not DEBUG:
