@@ -36,6 +36,14 @@ class HomepageViewTests(TestCase):
         # Directly after WARN Index: no other entry in between.
         self.assertEqual(projects[hrefs[0]:hrefs[1]].count('class="job"'), 1)
 
+    def test_projects_list_every_portfolio_case_study(self):
+        # The case studies on wielandtech.com/work/
+        html = self.client.get(reverse('core:core_home')).content.decode()
+        projects = html[html.index('id="projects"'):]
+        for href in ('https://github.com/wielandtech-labs/w_lab', 'https://warnindex.com/', 'https://ideatoloan.com/',
+                     'https://fluck.r12d.ch/', 'https://r12d.ch/', 'https://pisspooridea.lol/'):
+            self.assertIn(f'class="job"><a href="{href}"', projects)
+
 
 class SocialPageTests(TestCase):
     def test_lists_profiles(self):
