@@ -201,6 +201,46 @@ CLUSTER_QUERIES = {
     'db_count': 'count(max by (datname) (cnpg_pg_database_size_bytes))',
 }
 
+# Per-project SLOs for w_portfolio's case studies, keyed by its page slug:
+# (blackbox target of the public URL, Traefik service, namespace).
+PROJECTS = {
+    'warn-index': ('warnindex-ssl', 'warn-v2-warn-v2-warn-v2-api-http@kubernetes', 'warn-v2'),
+    'idea-to-loan': ('ideatoloan-ssl', 'idea-generator-idea-generator-8080@kubernetes', 'idea-generator'),
+    'flock-camera-map': ('fluck-ssl', 'fluck-fluck-8080@kubernetes', 'fluck'),
+    'r12d': ('r12d-ssl', 'r12d-r12d-8080@kubernetes', 'r12d'),
+    'restroom-qr-ads': ('pisspoor-ssl', 'pisspoor-pisspoor-8080@kubernetes', 'pisspoor'),
+}
+# Same thresholds as the w_homelab Grafana SLO dashboards
+LATENCY_SLO_MS = 1000
+ERROR_SLO_PERCENT = 0.5
+
+_TARGETS, _SERVICES, _NAMESPACES = ('|'.join(column) for column in zip(*PROJECTS.values()))
+_PROBES = f'max by (target) (probe_success{{target=~"{_TARGETS}"}})'
+_REQUESTS = f'traefik_service_requests_total{{service=~"{_SERVICES}"}}'
+_ERRORS = f'traefik_service_requests_total{{service=~"{_SERVICES}", code=~"5.."}}'
+_BUCKETS = f'traefik_service_request_duration_seconds_bucket{{service=~"{_SERVICES}"}}'
+# The web containers only: batch jobs share warn-v2's namespace
+_WEB = f'namespace=~"{_NAMESPACES}", container=~"main|api", pod!~"warn-ml-.*"'
+
+# One query covers every project: key -> (label to split the result by, query).
+# These apps get little traffic, so the windows are 24h, not the cluster's 5m.
+PROJECT_QUERIES = {
+    'project_availability': ('target', f'avg_over_time(({_PROBES})[30d:5m]) * 100'),
+    'project_requests': ('service', f'sum by (service) (increase({_REQUESTS}[24h]))'),
+    'project_latency': ('service', f'histogram_quantile(0.99, sum by (service, le) (rate({_BUCKETS}[24h])))'),
+    # A service with no 5xx series is 0%, not missing
+    'project_errors': ('service', f'(sum by (service) (rate({_ERRORS}[24h]))'
+                                  f' or sum by (service) (rate({_REQUESTS}[24h])) * 0)'
+                                  f' / sum by (service) (rate({_REQUESTS}[24h])) * 100'),
+    # The fullest web pod, as a share of its memory limit
+    'project_memory': ('namespace', 'max by (namespace) ('
+                                    f'sum by (namespace, pod) (container_memory_working_set_bytes{{{_WEB}}})'
+                                    ' / sum by (namespace, pod) '
+                                    f'(kube_pod_container_resource_limits{{{_WEB}, resource="memory"}})'
+                                    ') * 100'),
+}
+PROJECT_DAILY_QUERY = f'avg_over_time(({_PROBES})[1d:5m]) * 100'
+
 
 def _format_uptime(seconds):
     days = int(seconds // 86400)
@@ -225,11 +265,11 @@ def _availability(raw):
     return percentage, slo_met, state
 
 
-def _prom(query):
-    """Run an instant PromQL query and return the first sample as a float.
+def _prom_result(query):
+    """Run an instant PromQL query and return its result list.
 
-    Returns None when the query yields no data. Raises on connection errors so
-    the caller can tell "Prometheus is down" apart from "metric missing".
+    Raises on connection errors so the caller can tell "Prometheus is down"
+    apart from "metric missing".
     """
     response = requests.get(
         f"{settings.PROMETHEUS_URL}/api/v1/query",
@@ -237,22 +277,30 @@ def _prom(query):
         timeout=3,
     )
     response.raise_for_status()
-    result = response.json().get('data', {}).get('result', [])
-    if not result:
-        return None
-    return float(result[0]['value'][1])
+    return response.json().get('data', {}).get('result', [])
 
 
-def _availability_daily():
-    """AVAILABILITY_DAILY_QUERY at one-day steps ending now, floored like the card.
+def _prom(query):
+    """The query's first sample as a float, or None when it yields no data."""
+    result = _prom_result(query)
+    return float(result[0]['value'][1]) if result else None
 
-    Returns None when there's no data; a day with no probes is just missing.
+
+def _prom_by(label, query):
+    """The query's samples as {label value: float}."""
+    return {r['metric'][label]: float(r['value'][1]) for r in _prom_result(query)}
+
+
+def _daily_series(query):
+    """An availability query at one-day steps ending now, floored like the card.
+
+    Returns [(labels, values)]; a day with no probes is just missing.
     """
     end = time.time()
     response = requests.get(
         f"{settings.PROMETHEUS_URL}/api/v1/query_range",
         params={
-            'query': AVAILABILITY_DAILY_QUERY,
+            'query': query,
             'start': end - (AVAILABILITY_DAYS - 1) * 86400,
             'end': end,
             'step': 86400,
@@ -261,9 +309,69 @@ def _availability_daily():
     )
     response.raise_for_status()
     result = response.json().get('data', {}).get('result', [])
-    if not result:
-        return None
-    return [_availability(float(v))[0] for _, v in result[0]['values']]
+    return [(r['metric'], [_availability(float(v))[0] for _, v in r['values']]) for r in result]
+
+
+def _availability_daily():
+    series = _daily_series(AVAILABILITY_DAILY_QUERY)
+    return series[0][1] if series else None
+
+
+def _project_daily():
+    return {labels['target']: values for labels, values in _daily_series(PROJECT_DAILY_QUERY)}
+
+
+def _project_metrics(futures, errors):
+    """Each project's cards, from the finished PROJECT_QUERIES futures.
+
+    A failed query only nulls its card, and is added to errors.
+    """
+    values = {}
+    for key, future in futures.items():
+        try:
+            values[key] = future.result()
+        except (requests.exceptions.RequestException, KeyError, IndexError, TypeError, ValueError) as e:
+            logger.warning(f"Prometheus query {key} failed: {e}")
+            values[key] = {}
+            errors.append(key)
+
+    projects = {}
+    for slug, (target, service, namespace) in PROJECTS.items():
+        project = dict.fromkeys(('availability', 'latency', 'traffic', 'error_rate', 'memory'))
+        availability = values['project_availability'].get(target)
+        if availability is not None:
+            percentage, slo_met, state = _availability(availability)
+            project['availability'] = {
+                'percentage': percentage,
+                'slo_met': slo_met,
+                'state': state,
+                'daily': values['project_daily'].get(target),
+            }
+        p99 = values['project_latency'].get(service)
+        if p99 is not None and not math.isnan(p99):  # NaN: no traffic
+            # Past the top bucket the p99 is unknown (null), but it's a miss
+            p99_ms = round(p99 * 1000) if p99 < TRAEFIK_TOP_BUCKET else None
+            project['latency'] = {
+                'p99_ms': p99_ms,
+                'slo_ms': LATENCY_SLO_MS,
+                'within_slo': p99_ms is not None and p99_ms <= LATENCY_SLO_MS,
+            }
+        requests_24h = values['project_requests'].get(service)
+        if requests_24h is not None:
+            project['traffic'] = {'requests_24h': round(requests_24h)}
+        error_percent = values['project_errors'].get(service)
+        if error_percent is not None:
+            percentage = 0.0 if math.isnan(error_percent) else round(error_percent, 2)
+            project['error_rate'] = {
+                'percentage': percentage,
+                'slo_percentage': ERROR_SLO_PERCENT,
+                'within_slo': percentage <= ERROR_SLO_PERCENT,
+            }
+        memory = values['project_memory'].get(namespace)
+        if memory is not None:
+            project['memory'] = {'percentage': round(memory, 1)}
+        projects[slug] = project
+    return projects
 
 
 def get_cluster_metrics(request):
@@ -288,9 +396,11 @@ def _cluster_metrics_response():
 
     # Run every query at once: a cache miss then costs the slowest query, not
     # the sum of all of them (which set the ingress p99 this page reports).
-    with ThreadPoolExecutor(max_workers=len(CLUSTER_QUERIES) + 1) as pool:
+    with ThreadPoolExecutor(max_workers=len(CLUSTER_QUERIES) + len(PROJECT_QUERIES) + 2) as pool:
         futures = {key: pool.submit(_prom, query) for key, query in CLUSTER_QUERIES.items()}
         daily = pool.submit(_availability_daily)
+        project_futures = {key: pool.submit(_prom_by, *query) for key, query in PROJECT_QUERIES.items()}
+        project_futures['project_daily'] = pool.submit(_project_daily)
 
     values = {}
     errors = []
@@ -416,6 +526,10 @@ def _cluster_metrics_response():
             'description': 'Postgres Data',
         }
 
+    # A failing project query mustn't cost the cluster cards their fallback
+    cluster_complete = not errors
+    metrics['projects'] = _project_metrics(project_futures, errors)
+
     # Legacy fields read by w_portfolio's LiveStats (wielandtech.com) until it
     # moves to the cards above; drop them once it no longer does.
     if metrics['nodes'] and metrics['nodes']['ready'] is not None:
@@ -431,7 +545,7 @@ def _cluster_metrics_response():
         }
 
     cache.set('cluster_metrics', metrics, CLUSTER_METRICS_TTL)
-    if not errors:
+    if cluster_complete:
         # Only a complete snapshot is worth falling back to
         cache.set('cluster_metrics_backup', metrics, CLUSTER_METRICS_BACKUP_TTL)
     return JsonResponse(metrics)

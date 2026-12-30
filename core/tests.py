@@ -5,8 +5,8 @@ from django.test import Client, TestCase, SimpleTestCase, override_settings
 from django.urls import reverse
 from unittest import mock
 from core.views import (
-    AVAILABILITY_DAILY_QUERY, CLUSTER_QUERIES, WEATHER_HUMIDITY_SERIES,
-    WEATHER_PRESSURE_SERIES,
+    AVAILABILITY_DAILY_QUERY, CLUSTER_QUERIES, PROJECT_DAILY_QUERY,
+    PROJECT_QUERIES, PROJECTS, WEATHER_HUMIDITY_SERIES, WEATHER_PRESSURE_SERIES,
 )
 from core.sitemaps import StaticViewSitemap
 from core.redis_client import RedisClient
@@ -178,12 +178,48 @@ class ClusterMetricsViewTests(TestCase):
 
     DAILY = [100, 99.97957, 100, 99.59150]
 
+    # What each project query returns for every project
+    PROJECT_SAMPLES = {
+        'project_availability': 99.97749,
+        'project_requests': 5830.26,
+        'project_latency': 0.0431,
+        'project_errors': 0.0412,
+        'project_memory': 34.2285,
+        'project_daily': [100, 99.97957],
+    }
+
+    def _fake_project_get(self, query, samples):
+        """The response to a project query, or None if it isn't one."""
+        labels = {**{key: label for key, (label, _) in PROJECT_QUERIES.items()}, 'project_daily': 'target'}
+        by_query = {**{q: key for key, (_, q) in PROJECT_QUERIES.items()}, PROJECT_DAILY_QUERY: 'project_daily'}
+        if query not in by_query:
+            return None
+        key = by_query[query]
+        sample = samples[key]
+        if isinstance(sample, Exception):
+            raise sample
+        column = ('target', 'service', 'namespace').index(labels[key])
+        response = mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {'data': {'result': [] if sample is None else [
+            {'metric': {labels[key]: project[column]},
+             'value': [0, str(sample)],
+             'values': [[0, str(v)] for v in sample] if isinstance(sample, list) else []}
+            for project in PROJECTS.values()
+        ]}}
+        return response
+
     def _fake_get(self, overrides=None):
-        samples = {**self.SAMPLES, 'availability_daily': self.DAILY, **(overrides or {})}
+        overrides = dict(overrides or {})
+        project_samples = {k: overrides.pop(k, v) for k, v in self.PROJECT_SAMPLES.items()}
+        samples = {**self.SAMPLES, 'availability_daily': self.DAILY, **overrides}
         daily = samples.pop('availability_daily')
         by_query = {CLUSTER_QUERIES[k]: v for k, v in samples.items()}
 
         def fake_get(url, params, timeout):
+            project_response = self._fake_project_get(params['query'], project_samples)
+            if project_response:
+                return project_response
             if url.endswith('/query_range'):
                 if isinstance(daily, Exception):
                     raise daily
@@ -227,6 +263,15 @@ class ClusterMetricsViewTests(TestCase):
             'database.size_mb', 'database.databases',
             'latency.p99_ms', 'error_rate.percentage',
             'cpu.percentage', 'memory.percentage',
+            # each case study's own SLOs
+            *(f'projects.{slug}.{field}' for slug in (
+                'warn-index', 'idea-to-loan', 'flock-camera-map', 'r12d', 'restroom-qr-ads',
+            ) for field in (
+                'availability.percentage', 'availability.state', 'availability.slo_met',
+                'latency.p99_ms', 'latency.slo_ms', 'latency.within_slo',
+                'traffic.requests_24h', 'memory.percentage',
+                'error_rate.percentage', 'error_rate.slo_percentage', 'error_rate.within_slo',
+            )),
             # legacy, until w_portfolio's new LiveStats is in prod
             'cpu.total_cores', 'memory.used_gb', 'memory.total_gb', 'uptime.formatted',
             'nodes_count', 'reachable_nodes',
@@ -243,6 +288,45 @@ class ClusterMetricsViewTests(TestCase):
         self.assertEqual(data['uptime']['formatted'], '2d 9h')
         # The SLO graph: daily availability, oldest first, floored like the card
         self.assertEqual(data['availability']['daily'], [100.0, 99.97, 100.0, 99.59])
+        self.assertEqual(data['projects']['r12d']['availability']['daily'], [100.0, 99.97])
+
+    def _project(self, overrides=None):
+        cache.clear()
+        with mock.patch('core.views.requests.get', side_effect=self._fake_get(overrides)):
+            data = self.client.get(self.url).json()
+        return data['projects']['r12d'], data['errors']
+
+    def test_project_cards(self):
+        project, errors = self._project()
+        self.assertEqual(errors, [])
+        self.assertEqual(project, {
+            'availability': {'percentage': 99.97, 'slo_met': 99.9, 'state': 'healthy', 'daily': [100.0, 99.97]},
+            'latency': {'p99_ms': 43, 'slo_ms': 1000, 'within_slo': True},
+            'traffic': {'requests_24h': 5830},
+            'error_rate': {'percentage': 0.04, 'slo_percentage': 0.5, 'within_slo': True},
+            'memory': {'percentage': 34.2},
+        })
+
+    def test_project_slo_misses(self):
+        project, _ = self._project({'project_latency': 1.4277, 'project_errors': 0.51})
+        self.assertEqual(project['latency'], {'p99_ms': 1428, 'slo_ms': 1000, 'within_slo': False})
+        self.assertFalse(project['error_rate']['within_slo'])
+        # Past the top bucket the value is unknown, but it's still a miss
+        project, _ = self._project({'project_latency': 5.0})
+        self.assertEqual(project['latency'], {'p99_ms': None, 'slo_ms': 1000, 'within_slo': False})
+
+    def test_project_without_traffic(self):
+        nan = float('nan')
+        project, _ = self._project({'project_latency': nan, 'project_errors': nan})
+        self.assertIsNone(project['latency'])
+        self.assertEqual(project['error_rate']['percentage'], 0.0)
+
+    def test_failed_project_query_only_nulls_its_card(self):
+        for failure in (requests.exceptions.HTTPError('500'), requests.exceptions.ReadTimeout('slow'), None):
+            project, errors = self._project({'project_latency': failure})
+            self.assertIsNone(project['latency'])
+            self.assertEqual(project['availability']['percentage'], 99.97)
+            self.assertEqual(errors, ['project_latency'] if failure else [])
 
     def test_failed_daily_query_keeps_availability_card(self):
         for failure in (requests.exceptions.HTTPError('500'), None):
@@ -331,10 +415,14 @@ class ClusterMetricsViewTests(TestCase):
 
         self.assertIsNone(cache.get('cluster_metrics_backup'))
 
+    def test_failed_project_query_still_stores_backup(self):
+        self._project({'project_latency': requests.exceptions.ReadTimeout('slow')})
+        self.assertEqual(cache.get('cluster_metrics_backup')['pods']['count'], 145)
+
     def test_queries_run_concurrently(self):
-        # Each call waits until every query (and the daily range) is in flight,
+        # Each call waits until every query (and both daily ranges) is in flight,
         # so run one after another they'd break the barrier instead.
-        barrier = threading.Barrier(len(CLUSTER_QUERIES) + 1, timeout=5)
+        barrier = threading.Barrier(len(CLUSTER_QUERIES) + len(PROJECT_QUERIES) + 2, timeout=5)
         fake_get = self._fake_get()
 
         def get(url, params, timeout):
@@ -347,7 +435,10 @@ class ClusterMetricsViewTests(TestCase):
         self.assertEqual(data['status'], 'ok')
         self.assertEqual(data['errors'], [])
         queried = sorted(call.kwargs['params']['query'] for call in mocked.call_args_list)
-        self.assertEqual(queried, sorted([*CLUSTER_QUERIES.values(), AVAILABILITY_DAILY_QUERY]))
+        self.assertEqual(queried, sorted([
+            *CLUSTER_QUERIES.values(), AVAILABILITY_DAILY_QUERY,
+            *(query for _, query in PROJECT_QUERIES.values()), PROJECT_DAILY_QUERY,
+        ]))
 
     def test_timeout_marks_every_query_failed(self):
         with mock.patch('core.views.requests.get', side_effect=requests.exceptions.ReadTimeout('hung')):

@@ -83,7 +83,10 @@ re-running a run (w_homelab#2198).
   `latency.p99_ms` is `histogram_quantile`'s interpolated p99 over w_homelab's
   Traefik buckets (0.025–5 s), null at or past the top one
   (`TRAEFIK_TOP_BUCKET`). It, `traffic` and `error_rate` leave out `INGRESS_EXCLUDE`
-  (monitoring, ntfy, Homepage: internal tools and long-lived streams). The `Site` record (sitemap, password-reset links) points at
+  (monitoring, ntfy, Homepage: internal tools and long-lived streams).
+  `projects.<slug>` holds each w_portfolio case study's own SLOs; a new case
+  study needs an entry in `PROJECTS` (`core/views.py`), live in prod before
+  w_portfolio shows it, and a public blackbox target in w_homelab. The `Site` record (sitemap, password-reset links) points at
   raphaelwieland.com.
 - Environment docs: `docs/onboarding-new-app.md` and `AGENTS.md` in
   `wielandtech-labs/w_homelab`.
