@@ -51,7 +51,7 @@ oauthlib==4.0.1
     #   social-auth-core
 packaging==26.4
     # via gunicorn
-pillow==13.0.0
+pillow==13.1.0
     # via
     #   -r requirements.in
     #   easy-thumbnails
